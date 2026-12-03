@@ -40,7 +40,7 @@
   ],
   "kv_namespaces": [
     // Edge status cache — /_status is served without waking the container.
-    { "binding": "STATUS_KV", "id": "1e8c4c1690574f10aec0f270ce1255b2" }
+    { "binding": "STATUS_KV", "id": "1f43281f29a84b03b7d6968e8b2cd5de" }
   ],
   "r2_buckets": [
     // Backup store (backups/ prefix) + Twenty attachments once S3 keys are set.
