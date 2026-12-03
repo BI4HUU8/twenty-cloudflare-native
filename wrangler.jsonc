@@ -1,6 +1,5 @@
 {
-  "name": "twenty-crm",
-  "account_id": "0dd0d155f8dafdca9d2bade1141986a2",
+  "name": "twenty-cloudflare-native",
   "main": "src/index-native.ts",
   "compatibility_date": "2026-06-08",
   "workers_dev": false,
