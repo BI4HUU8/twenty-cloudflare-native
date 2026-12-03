@@ -20,7 +20,8 @@ export interface Env {
   };
   STATUS_KV: KVNamespace;
   ASSETS?: Fetcher;
-  STORAGE: R2Bucket;
+  STORAGE?: R2Bucket;
+  R2_STORAGE_ENABLED?: string;
   OPS_DB: D1Database;
   /** D1 database containing Cloudflare-native CRM records. */
   CRM_DB?: D1Database;

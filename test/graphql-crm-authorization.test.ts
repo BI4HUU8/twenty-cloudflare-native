@@ -291,6 +291,17 @@ it('creates an expiring single-use direct upload target with the exact Twenty co
     .not.toBe(uploadUrl.searchParams.get('token'));
 });
 
+it('reports file uploads unavailable when R2 is disabled', async () => {
+  db.prepare("UPDATE workspace_members SET role='owner' WHERE workspace_id=? AND identity_subject=?").run(workspace, subject);
+  env.STORAGE = undefined;
+  const response = await post('CreateFileUpload', 'createFileUpload', {
+    filename: 'evidence.pdf', size: 128, fileFolder: 'Attachment', fieldMetadataId: null,
+  });
+  expect(response.status).toBe(503);
+  expect(response.body.errors[0].message).toContain('temporarily unavailable');
+  expect(db.prepare('SELECT COUNT(*) AS count FROM pending_file_uploads').get()).toMatchObject({ count: 0 });
+});
+
 it('commits, downloads, denies, cleans up, and rejects replay of direct R2 uploads', async () => {
   db.prepare("UPDATE workspace_members SET role='owner' WHERE workspace_id=? AND identity_subject=?").run(workspace, subject);
   const created = await post('CreateFileUpload', 'createFileUpload', {

@@ -5,6 +5,7 @@ import {
   checksumHex,
   createBackupManifest,
 } from "./backup-manifest";
+import { getR2Storage, hasR2Storage } from "./r2-storage";
 import type { Env } from "./types";
 
 export interface BackupParams {
@@ -19,6 +20,11 @@ export interface BackupParams {
  */
 export class BackupWorkflow extends WorkflowEntrypoint<Env, BackupParams> {
   async run(event: WorkflowEvent<BackupParams>, step: WorkflowStep) {
+    if (!hasR2Storage(this.env)) {
+      console.warn("Skipping backup because R2 storage is temporarily disabled");
+      return { skipped: "R2 storage is temporarily disabled" };
+    }
+    const storage = getR2Storage(this.env);
     const skip = await step.do("check-idle", async () => {
       if (event.payload?.force) return "";
       const lastActivity =
@@ -59,7 +65,7 @@ export class BackupWorkflow extends WorkflowEntrypoint<Env, BackupParams> {
           ).join("");
           const bytes = bodyBytes.byteLength;
           if (bytes < 128) throw new Error(`snapshot suspiciously small: ${bytes}B`);
-          const stored = await this.env.STORAGE.put(key, body, {
+          const stored = await storage.put(key, body, {
             sha256: digest,
             httpMetadata: { contentType: "application/json" },
             customMetadata: {
@@ -77,7 +83,7 @@ export class BackupWorkflow extends WorkflowEntrypoint<Env, BackupParams> {
             bytes,
             sha256,
           });
-          await this.env.STORAGE.put(
+          await storage.put(
             manifestKey,
             JSON.stringify(manifest, null, 2),
             {
@@ -104,8 +110,8 @@ export class BackupWorkflow extends WorkflowEntrypoint<Env, BackupParams> {
 
     await step.do("verify-and-ledger", async () => {
       const [head, manifestObject] = await Promise.all([
-        this.env.STORAGE.head(artifact.key),
-        this.env.STORAGE.get(artifact.manifestKey),
+        storage.head(artifact.key),
+        storage.get(artifact.manifestKey),
       ]);
       if (
         !head ||

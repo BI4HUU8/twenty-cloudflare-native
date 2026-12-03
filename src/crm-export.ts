@@ -1,4 +1,5 @@
 import type { Env } from "./types";
+import { getR2Storage, hasR2Storage, R2_STORAGE_DISABLED_MESSAGE } from "./r2-storage";
 
 export interface CrmExportParams { workspaceId: string; objectType: string; exportId: string }
 const PAGE_SIZE=500,MIN_PART_BYTES=5*1024*1024;
@@ -10,8 +11,10 @@ const selectedTables=(objectType:string):[ExportType,string][]=>{const entries=O
 function joinBytes(chunks:Uint8Array[],size:number){const output=new Uint8Array(size);let offset=0;for(const chunk of chunks){output.set(chunk,offset);offset+=chunk.byteLength;}return output;}
 
 export async function writeCrmExport(env:Env,params:CrmExportParams):Promise<{key:string;bytes:number;records:number;exportedAt:string}>{
+  if (!hasR2Storage(env)) throw new Error(R2_STORAGE_DISABLED_MESSAGE);
+  const storage = getR2Storage(env);
   const{workspaceId,objectType,exportId}=params,tables=selectedTables(objectType);if(!tables.length)throw new Error(`Unsupported export object type: ${objectType}`);
-  const exportedAt=new Date().toISOString(),key=`exports/${workspaceId}/${exportId}.ndjson`,upload=await env.STORAGE.createMultipartUpload(key,{httpMetadata:{contentType:'application/x-ndjson'},customMetadata:{workspaceId,exportId,schemaVersion:'2'}});
+  const exportedAt=new Date().toISOString(),key=`exports/${workspaceId}/${exportId}.ndjson`,upload=await storage.createMultipartUpload(key,{httpMetadata:{contentType:'application/x-ndjson'},customMetadata:{workspaceId,exportId,schemaVersion:'2'}});
   const encoder=new TextEncoder(),parts:R2UploadedPart[]=[];let chunks:Uint8Array[]=[],bufferedBytes=0,bytes=0,records=0,partNumber=1;
   const append=(line:string)=>{const chunk=encoder.encode(line);chunks.push(chunk);bufferedBytes+=chunk.byteLength;bytes+=chunk.byteLength;};
   const flush=async()=>{if(!bufferedBytes)return;parts.push(await upload.uploadPart(partNumber++,joinBytes(chunks,bufferedBytes)));chunks=[];bufferedBytes=0;};

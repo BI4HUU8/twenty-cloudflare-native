@@ -445,6 +445,7 @@ export async function handleGraphql(request: Request, env: Env): Promise<Respons
   }
   if (/CreateFileUpload/i.test(op)) {
     if (!(await crmPermissions(env, workspaceId, member.role)).create) return Response.json({ errors: [{ message: 'Create access denied' }] }, { status: 403 });
+    if (!env.STORAGE || env.R2_STORAGE_ENABLED === "false") return Response.json({ errors: [{ message: 'R2-backed file uploads are temporarily unavailable' }] }, { status: 503 });
     const filename = String(vars.filename ?? unwrapInput(vars).filename ?? '').trim();
     const size = Number(vars.size ?? unwrapInput(vars).size);
     const fileFolder = String(vars.fileFolder ?? unwrapInput(vars).fileFolder ?? 'Attachment');

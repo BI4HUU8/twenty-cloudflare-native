@@ -41,7 +41,8 @@ for (const file of files) {
   requireValue(!('hyperdrive' in config), `${file}: Hyperdrive/external SQL must not be a runtime dependency`);
   requireValue(config.vars?.REDIS_BACKEND === 'cloudflare', `${file}: Redis replacement must remain Cloudflare-native`);
   requireValue(d1.has('CRM_DB') && d1.has('OPS_DB') && d1.size === 2, `${file}: exactly CRM_DB and OPS_DB D1 bindings are required`);
-  requireValue(r2.has('STORAGE') && r2.size === 1, `${file}: exactly one tenant file/backup R2 binding is required`);
+  const r2Disabled = config.vars?.R2_STORAGE_ENABLED === 'false';
+  requireValue(r2Disabled ? r2.size === 0 : r2.has('STORAGE') && r2.size === 1, `${file}: R2 must have exactly one STORAGE binding unless explicitly disabled`);
   requireValue(kv.has('STATUS_KV'), `${file}: STATUS_KV must remain a disposable status cache`);
   requireValue(['EVENTS_QUEUE', 'JOBS_QUEUE', 'JOBS_DLQ'].every(value => queueProducers.has(value)), `${file}: event, job, and DLQ producers are required`);
   requireValue(['BACKUP_WF', 'CRM_EXPORT_WF', 'CRM_IMPORT_WF'].every(value => workflows.has(value)), `${file}: backup, export, and import Workflows are required`);

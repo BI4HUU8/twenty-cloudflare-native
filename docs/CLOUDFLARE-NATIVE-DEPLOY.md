@@ -4,6 +4,11 @@ This runbook applies the checked-in D1 migrations and activates the native CRM
 route only after a verified export and preview test. It never deletes or
 modifies the PostgreSQL source.
 
+The primary Worker config temporarily disables R2 while the target account has
+not enabled the service. File uploads/downloads, large imports/exports,
+reconciliation reports, and backups are therefore unavailable until R2 is
+enabled and the `STORAGE` binding is restored.
+
 ## Preflight
 
 ```sh

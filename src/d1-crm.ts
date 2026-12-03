@@ -4,6 +4,7 @@ import { nativeSessionCookie, nativeSessionExpiresAt } from "./native-auth";
 import { crmPermissions } from './crm-records';
 import { isCrmImportType, mapImportRecord, previewImportRecords, writeImportRecord, type ImportMapping } from './crm-import';
 import { reconcileMigration } from './crm-reconciliation';
+import { getR2Storage, hasR2Storage, R2_STORAGE_DISABLED_MESSAGE } from "./r2-storage";
 
 type Contact = {
   id: string;
@@ -19,12 +20,28 @@ type Contact = {
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
 
+function needsR2Storage(pathname: string, method: string): boolean {
+  if (pathname === "/api/crm/files") return method === "POST";
+  if (/^\/api\/crm\/files\/[a-zA-Z0-9_-]{1,128}$/.test(pathname)) return method === "GET" || method === "DELETE";
+  if (/^\/api\/crm\/file-uploads\/[a-zA-Z0-9_-]{1,128}$/.test(pathname)) return method === "PUT";
+  if (pathname === "/api/crm/export") return method === "POST";
+  const exportAction = pathname.match(/^\/api\/crm\/exports\/[a-zA-Z0-9_-]{1,128}\/(resume|download)$/);
+  if (exportAction) return (exportAction[1] === "resume" && method === "POST") || (exportAction[1] === "download" && method === "GET");
+  if (pathname === "/api/crm/imports/upload" || pathname === "/api/crm/import" || pathname === "/api/crm/migration-files/upload" || pathname === "/api/crm/reconciliation") return method === "POST";
+  const importAction = pathname.match(/^\/api\/crm\/import\/[a-zA-Z0-9_-]{1,128}\/(resume|errors)$/);
+  return Boolean(importAction && ((importAction[1] === "resume" && method === "POST") || (importAction[1] === "errors" && method === "GET")));
+}
+
+function getStorage(env: Env): R2Bucket {
+  return getR2Storage(env);
+}
+
 export async function cleanupExpiredFileUploads(env: Env): Promise<void> {
   if (!env.CRM_DB) return;
   const now = new Date().toISOString();
   const expired = await env.CRM_DB.prepare("SELECT id,object_key as objectKey FROM pending_file_uploads WHERE status IN ('pending','uploading','failed') AND expires_at <= ? LIMIT 100").bind(now).all<{id:string;objectKey:string}>();
   for (const row of expired.results) {
-    await env.STORAGE.delete(row.objectKey).catch(() => undefined);
+    if (hasR2Storage(env)) await env.STORAGE.delete(row.objectKey).catch(() => undefined);
     await env.CRM_DB.prepare("UPDATE pending_file_uploads SET status='expired' WHERE id=? AND status IN ('pending','uploading','failed')").bind(row.id).run();
   }
 }
@@ -130,6 +147,9 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/api/crm/") && !url.pathname.startsWith("/api/auth/")) return null;
   if (!env.CRM_DB) return json({ error: "CRM_DB is not configured" }, 503);
+  if (!hasR2Storage(env) && needsR2Storage(url.pathname, request.method)) {
+    return json({ error: R2_STORAGE_DISABLED_MESSAGE }, 503);
+  }
   const correlationId = requestId(request);
   if (request.method !== "GET" && request.method !== "HEAD" && request.method !== "OPTIONS") {
     const origin = request.headers.get("origin");
@@ -196,9 +216,10 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     const claim = await env.CRM_DB.prepare("UPDATE pending_file_uploads SET status = 'uploading' WHERE id = ? AND token_hash = ? AND status = 'pending' AND expires_at > ?").bind(upload.id, hash, now).run();
     if (!claim.meta || Number((claim.meta as {changes?:number}).changes ?? 0) !== 1) return json({ error: 'upload target already used' }, 409);
     try {
-      const object = await env.STORAGE.put(upload.objectKey, request.body, { httpMetadata: { contentType: upload.contentType }, customMetadata: { workspaceId: upload.workspaceId, fileId: upload.id } });
+      const storage = getStorage(env);
+      const object = await storage.put(upload.objectKey, request.body, { httpMetadata: { contentType: upload.contentType }, customMetadata: { workspaceId: upload.workspaceId, fileId: upload.id } });
       if (object.size !== upload.expectedBytes || object.size > 25 * 1024 * 1024) {
-        await env.STORAGE.delete(upload.objectKey);
+        await storage.delete(upload.objectKey);
         await env.CRM_DB.prepare("UPDATE pending_file_uploads SET status = 'failed' WHERE id = ? AND status = 'uploading'").bind(upload.id).run();
         return json({ error: 'uploaded size does not match requested size' }, 400);
       }
@@ -385,7 +406,7 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     const [,id,action]=exportAction;const row=await env.CRM_DB.prepare('SELECT * FROM crm_exports WHERE id=? AND workspace_id=?').bind(id,workspaceId).first<Record<string,any>>();if(!row)return json({error:'export not found'},404);
     if(action==='cancel'&&request.method==='POST'){const now=new Date().toISOString();const changed=await env.CRM_DB.prepare("UPDATE crm_exports SET status='cancelled',cancelled_at=?,updated_at=? WHERE id=? AND workspace_id=? AND status IN ('queued','running')").bind(now,now,id,workspaceId).run();if(Number(changed.meta?.changes??0)!==1)return json({error:'only queued or running exports can be cancelled'},409);return json({data:{id,status:'cancelled'}});}
     if(action==='resume'&&request.method==='POST'){if(!env.CRM_EXPORT_WF)return json({error:'CRM_EXPORT_WF is not configured'},503);if(!['failed','cancelled'].includes(String(row.status)))return json({error:'only failed or cancelled exports can resume'},409);const instance=await env.CRM_EXPORT_WF.create({params:{workspaceId,objectType:String(row.object_type),exportId:id}});const now=new Date().toISOString();await env.CRM_DB.prepare("UPDATE crm_exports SET workflow_id=?,status='queued',error=NULL,cancelled_at=NULL,updated_at=? WHERE id=? AND workspace_id=?").bind(instance.id,now,id,workspaceId).run();return json({data:{id,workflowId:instance.id,status:'queued'}},202);}
-    if(action==='download'&&request.method==='GET'){if(row.status!=='complete'||!row.object_key)return json({error:'export is not ready'},409);const object=await env.STORAGE.get(String(row.object_key));if(!object)return json({error:'export object missing'},410);const ndjson=String(row.object_key).endsWith('.ndjson');return new Response(object.body,{headers:{'content-type':ndjson?'application/x-ndjson':'application/json','content-disposition':`attachment; filename="twenty-export-${id}.${ndjson?'ndjson':'json'}"`,'cache-control':'private, no-store'}});}
+    if(action==='download'&&request.method==='GET'){if(row.status!=='complete'||!row.object_key)return json({error:'export is not ready'},409);const object=await getStorage(env).get(String(row.object_key));if(!object)return json({error:'export object missing'},410);const ndjson=String(row.object_key).endsWith('.ndjson');return new Response(object.body,{headers:{'content-type':ndjson?'application/x-ndjson':'application/json','content-disposition':`attachment; filename="twenty-export-${id}.${ndjson?'ndjson':'json'}"`,'cache-control':'private, no-store'}});}
     return json({error:'method not allowed'},405);
   }
   if(url.pathname==='/api/crm/imports/upload'&&request.method==='POST'){
@@ -396,20 +417,20 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     const contentType=(request.headers.get('content-type')??'').split(';')[0].trim();if(!['application/x-ndjson','application/ndjson'].includes(contentType))return json({error:'large imports require NDJSON'},415);
     const declared=Number(request.headers.get('content-length')??-1);if(declared===0||declared>250*1024*1024)return json({error:'import must be between 1 byte and 250 MiB'},413);if(!request.body)return json({error:'import body required'},400);
     const id=crypto.randomUUID(),key=`imports/${workspaceId}/${id}/source.ndjson`,now=new Date().toISOString();
-    const stored=await env.STORAGE.put(key,request.body,{httpMetadata:{contentType:'application/x-ndjson'},customMetadata:{workspaceId,importId:id,objectType}});if(stored.size<1||stored.size>250*1024*1024){await env.STORAGE.delete(key);return json({error:'import must be between 1 byte and 250 MiB'},413);}
+    const stored=await getStorage(env).put(key,request.body,{httpMetadata:{contentType:'application/x-ndjson'},customMetadata:{workspaceId,importId:id,objectType}});if(stored.size<1||stored.size>250*1024*1024){await getStorage(env).delete(key);return json({error:'import must be between 1 byte and 250 MiB'},413);}
     await env.CRM_DB.prepare("INSERT INTO migration_runs (id,workspace_id,status,cursor,processed,failed,total,mapping_json,object_key,object_type,bytes,source_etag,created_at,updated_at) VALUES (?,?,'pending','0',0,0,NULL,?,?,?,?,?,?,?)").bind(id,workspaceId,JSON.stringify(mapping),key,objectType,stored.size,stored.etag,now,now).run();
     try{const instance=await env.CRM_IMPORT_WF.create({params:{workspaceId,importId:id}});await env.CRM_DB.prepare('UPDATE migration_runs SET workflow_id=?,updated_at=? WHERE id=? AND workspace_id=?').bind(instance.id,new Date().toISOString(),id,workspaceId).run();return json({data:{id,workflowId:instance.id,status:'pending',objectType,bytes:stored.size}},202);}catch(error){await env.CRM_DB.prepare("UPDATE migration_runs SET status='failed',error=?,updated_at=? WHERE id=? AND workspace_id=?").bind(String(error).slice(0,500),new Date().toISOString(),id,workspaceId).run();return json({error:'import workflow could not be started',id},503);}
   }
   if(url.pathname==='/api/crm/imports/preview'&&request.method==='POST'){
     if(auth.role!=='owner'&&auth.role!=='admin')return json({error:'admin access required'},403);
-    const body=await request.json().catch(()=>null) as Record<string,unknown>|null;const objectType=body?.objectType;if(!isCrmImportType(objectType))return json({error:'unsupported objectType'},400);const records=Array.isArray(body?.records)?body.records:[];if(records.length<1||records.length>50||records.some(record=>!record||typeof record!=='object'||Array.isArray(record)))return json({error:'records must contain 1 to 50 objects'},400);const mapping=body?.mapping&&typeof body.mapping==='object'&&!Array.isArray(body.mapping)?body.mapping as ImportMapping:{};
+    const body=await request.json().catch(()=>null) as Record<string,unknown>|null;const objectType=body?.objectType;if(!isCrmImportType(objectType))return json({error:'unsupported objectType'},400);if(objectType==='file'&&!hasR2Storage(env))return json({error:R2_STORAGE_DISABLED_MESSAGE},503);const records=Array.isArray(body?.records)?body.records:[];if(records.length<1||records.length>50||records.some(record=>!record||typeof record!=='object'||Array.isArray(record)))return json({error:'records must contain 1 to 50 objects'},400);const mapping=body?.mapping&&typeof body.mapping==='object'&&!Array.isArray(body.mapping)?body.mapping as ImportMapping:{};
     try{return json({data:await previewImportRecords(env,workspaceId,objectType,records as Record<string,unknown>[],mapping)});}catch(error){return json({error:String(error instanceof Error?error.message:error).slice(0,200)},400);}
   }
   if(url.pathname==='/api/crm/reconciliation'&&request.method==='POST'){
     if(auth.role!=='owner'&&auth.role!=='admin')return json({error:'admin access required'},403);const body=await request.json().catch(()=>null) as Record<string,unknown>|null;try{return json({data:await reconcileMigration(env,workspaceId,body?.sourceManifestSha256,body?.expectedCounts)});}catch(error){return json({error:String(error instanceof Error?error.message:error).slice(0,300)},400);}
   }
   if(url.pathname==='/api/crm/migration-files/upload'&&request.method==='POST'){
-    if(auth.role!=='owner'&&auth.role!=='admin')return json({error:'admin access required'},403);const key=request.headers.get('x-object-key')??'',filename=request.headers.get('x-file-name')??'',declared=Number(request.headers.get('content-length')??-1),contentType=(request.headers.get('content-type')??'application/octet-stream').split(';')[0];if(!key.startsWith(`migrations/${workspaceId}/`)||key.length>1024||!filename||filename.length>255||declared<1||declared>250*1024*1024||!request.body)return json({error:'invalid migration file upload'},400);const stored=await env.STORAGE.put(key,request.body,{httpMetadata:{contentType},customMetadata:{workspaceId,filename,migration:'postgres'}});if(stored.size!==declared){await env.STORAGE.delete(key);return json({error:'uploaded byte count does not match content-length'},409);}return json({data:{objectKey:key,bytes:stored.size,etag:stored.etag}},201);
+    if(auth.role!=='owner'&&auth.role!=='admin')return json({error:'admin access required'},403);const key=request.headers.get('x-object-key')??'',filename=request.headers.get('x-file-name')??'',declared=Number(request.headers.get('content-length')??-1),contentType=(request.headers.get('content-type')??'application/octet-stream').split(';')[0];if(!key.startsWith(`migrations/${workspaceId}/`)||key.length>1024||!filename||filename.length>255||declared<1||declared>250*1024*1024||!request.body)return json({error:'invalid migration file upload'},400);const stored=await getStorage(env).put(key,request.body,{httpMetadata:{contentType},customMetadata:{workspaceId,filename,migration:'postgres'}});if(stored.size!==declared){await getStorage(env).delete(key);return json({error:'uploaded byte count does not match content-length'},409);}return json({data:{objectKey:key,bytes:stored.size,etag:stored.etag}},201);
   }
   if (url.pathname === "/api/crm/import" && request.method === "POST") {
     if (auth.role !== "owner" && auth.role !== "admin") return json({ error: "admin access required" }, 403);
@@ -430,7 +451,7 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
       } catch(error) {failed++;errors.push({index:recordIndex,message:error instanceof Error?error.message.slice(0,200):'record failed'});}
     }
     const done = body?.done === true;
-    let errorKey:string|null=null;if(errors.length){errorKey=`imports/${workspaceId}/${runId}/errors-${Date.now()}.json`;await env.STORAGE.put(errorKey,JSON.stringify({runId,cursor,errors}),{httpMetadata:{contentType:'application/json'},customMetadata:{workspaceId,runId}});}
+    let errorKey:string|null=null;if(errors.length){errorKey=`imports/${workspaceId}/${runId}/errors-${Date.now()}.json`;await getStorage(env).put(errorKey,JSON.stringify({runId,cursor,errors}),{httpMetadata:{contentType:'application/json'},customMetadata:{workspaceId,runId}});}
     await env.CRM_DB.prepare("UPDATE migration_runs SET status = ?, cursor = ?, processed = processed + ?,failed=failed+?,error_object_key=COALESCE(?,error_object_key), updated_at = ? WHERE id = ? AND workspace_id = ? AND status!='cancelled'").bind(done ? "completed" : "running", cursor, processed,failed,errorKey, now, runId, workspaceId).run();
     return json({ data: { runId, status: done ? "completed" : "running", processed,failed, cursor,errorObjectKey:errorKey } });
   }
@@ -440,7 +461,7 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     return run ? json({ data: run }) : json({ error: "migration run not found" }, 404);
   }
   const importAction=url.pathname.match(/^\/api\/crm\/import\/([a-zA-Z0-9_-]{1,128})\/(cancel|resume|errors)$/);
-  if(importAction){if(auth.role!=="owner"&&auth.role!=="admin")return json({error:'admin access required'},403);const[,id,action]=importAction;const row=await env.CRM_DB.prepare('SELECT * FROM migration_runs WHERE id=? AND workspace_id=?').bind(id,workspaceId).first<Record<string,any>>();if(!row)return json({error:'migration run not found'},404);if(action==='cancel'&&request.method==='POST'){const now=new Date().toISOString();await env.CRM_DB.prepare("UPDATE migration_runs SET status='cancelled',cancelled_at=?,updated_at=? WHERE id=? AND workspace_id=? AND status IN ('pending','running')").bind(now,now,id,workspaceId).run();return json({data:{id,status:'cancelled',cursor:row.cursor}});}if(action==='resume'&&request.method==='POST'){if(!['cancelled','failed'].includes(String(row.status)))return json({error:'only cancelled or failed imports can resume'},409);if(row.object_key){if(!env.CRM_IMPORT_WF)return json({error:'CRM_IMPORT_WF is not configured'},503);const now=new Date().toISOString();await env.CRM_DB.prepare("UPDATE migration_runs SET status='pending',cancelled_at=NULL,error=NULL,updated_at=? WHERE id=? AND workspace_id=?").bind(now,id,workspaceId).run();try{const instance=await env.CRM_IMPORT_WF.create({params:{workspaceId,importId:id}});await env.CRM_DB.prepare('UPDATE migration_runs SET workflow_id=?,updated_at=? WHERE id=? AND workspace_id=?').bind(instance.id,new Date().toISOString(),id,workspaceId).run();return json({data:{id,workflowId:instance.id,status:'pending',cursor:row.cursor}},202);}catch(error){await env.CRM_DB.prepare("UPDATE migration_runs SET status='failed',error=?,updated_at=? WHERE id=? AND workspace_id=?").bind(String(error).slice(0,500),new Date().toISOString(),id,workspaceId).run();return json({error:'import workflow could not be resumed'},503);}}await env.CRM_DB.prepare("UPDATE migration_runs SET status='pending',cancelled_at=NULL,error=NULL,updated_at=? WHERE id=? AND workspace_id=?").bind(new Date().toISOString(),id,workspaceId).run();return json({data:{id,status:'pending',cursor:row.cursor}});}if(action==='errors'&&request.method==='GET'){if(!row.error_object_key)return json({error:'no error artifact'},404);const object=await env.STORAGE.get(String(row.error_object_key));if(!object)return json({error:'error artifact missing'},410);return new Response(object.body,{headers:{'content-type':'application/json','content-disposition':`attachment; filename="import-errors-${id}.json"`,'cache-control':'private, no-store'}});}return json({error:'method not allowed'},405);}
+  if(importAction){if(auth.role!=="owner"&&auth.role!=="admin")return json({error:'admin access required'},403);const[,id,action]=importAction;const row=await env.CRM_DB.prepare('SELECT * FROM migration_runs WHERE id=? AND workspace_id=?').bind(id,workspaceId).first<Record<string,any>>();if(!row)return json({error:'migration run not found'},404);if(action==='cancel'&&request.method==='POST'){const now=new Date().toISOString();await env.CRM_DB.prepare("UPDATE migration_runs SET status='cancelled',cancelled_at=?,updated_at=? WHERE id=? AND workspace_id=? AND status IN ('pending','running')").bind(now,now,id,workspaceId).run();return json({data:{id,status:'cancelled',cursor:row.cursor}});}if(action==='resume'&&request.method==='POST'){if(!['cancelled','failed'].includes(String(row.status)))return json({error:'only cancelled or failed imports can resume'},409);if(row.object_key){if(!env.CRM_IMPORT_WF)return json({error:'CRM_IMPORT_WF is not configured'},503);const now=new Date().toISOString();await env.CRM_DB.prepare("UPDATE migration_runs SET status='pending',cancelled_at=NULL,error=NULL,updated_at=? WHERE id=? AND workspace_id=?").bind(now,id,workspaceId).run();try{const instance=await env.CRM_IMPORT_WF.create({params:{workspaceId,importId:id}});await env.CRM_DB.prepare('UPDATE migration_runs SET workflow_id=?,updated_at=? WHERE id=? AND workspace_id=?').bind(instance.id,new Date().toISOString(),id,workspaceId).run();return json({data:{id,workflowId:instance.id,status:'pending',cursor:row.cursor}},202);}catch(error){await env.CRM_DB.prepare("UPDATE migration_runs SET status='failed',error=?,updated_at=? WHERE id=? AND workspace_id=?").bind(String(error).slice(0,500),new Date().toISOString(),id,workspaceId).run();return json({error:'import workflow could not be resumed'},503);}}await env.CRM_DB.prepare("UPDATE migration_runs SET status='pending',cancelled_at=NULL,error=NULL,updated_at=? WHERE id=? AND workspace_id=?").bind(new Date().toISOString(),id,workspaceId).run();return json({data:{id,status:'pending',cursor:row.cursor}});}if(action==='errors'&&request.method==='GET'){if(!row.error_object_key)return json({error:'no error artifact'},404);const object=await getStorage(env).get(String(row.error_object_key));if(!object)return json({error:'error artifact missing'},410);return new Response(object.body,{headers:{'content-type':'application/json','content-disposition':`attachment; filename="import-errors-${id}.json"`,'cache-control':'private, no-store'}});}return json({error:'method not allowed'},405);}
   const fileMatch = url.pathname.match(/^\/api\/crm\/files(?:\/([a-zA-Z0-9_-]{1,128}))?$/);
   if (fileMatch && request.method === "GET" && !fileMatch[1]) {
     if (!(await permission(env, workspaceId, auth.role, 'read','attachment'))) return json({ error: 'read access denied' }, 403);
@@ -455,9 +476,9 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     if (!filename || !/^[\w .()\-]+$/.test(filename) || !/^[-\w.+]+\/[\w.+-]+$/.test(contentType) || declared < 0 || declared > 25 * 1024 * 1024) return json({ error: "invalid upload" }, 400);
     const id = crypto.randomUUID(); const key = `crm/${workspaceId}/${id}/${filename}`; const body = request.body;
     if (!body) return json({ error: "upload body required" }, 400);
-    const object = await env.STORAGE.put(key, body, { httpMetadata: { contentType }, customMetadata: { workspaceId, fileId: id } });
+    const object = await getStorage(env).put(key, body, { httpMetadata: { contentType }, customMetadata: { workspaceId, fileId: id } });
     const bytes = object.size;
-    if (bytes > 25 * 1024 * 1024) { await env.STORAGE.delete(key); return json({ error: "file too large" }, 413); }
+    if (bytes > 25 * 1024 * 1024) { await getStorage(env).delete(key); return json({ error: "file too large" }, 413); }
     const now = new Date().toISOString();
     await env.CRM_DB.prepare("INSERT INTO crm_files (id, workspace_id, object_key, filename, content_type, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, workspaceId, key, filename, contentType, bytes, now).run();
     const recordType = request.headers.get("x-record-type"); const recordId = request.headers.get("x-record-id");
@@ -504,7 +525,7 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     if (!(await permission(env, workspaceId, auth.role, 'read','attachment'))) return json({ error: 'read access denied' }, 403);
     const row = await env.CRM_DB.prepare("SELECT object_key as objectKey, filename, content_type as contentType FROM crm_files WHERE id = ? AND workspace_id = ?").bind(fileMatch[1], workspaceId).first<{objectKey: string; filename: string; contentType: string}>();
     if (!row) return json({ error: "file not found" }, 404);
-    const object = await env.STORAGE.get(row.objectKey);
+    const object = await getStorage(env).get(row.objectKey);
     if (!object) return json({ error: "file not found" }, 404);
     return new Response(object.body, { headers: { "content-type": row.contentType, "content-disposition": `attachment; filename="${row.filename.replace(/"/g, "")}"`, "cache-control": "private, no-store" } });
   }
@@ -512,7 +533,7 @@ export async function handleD1Crm(request: Request, env: Env): Promise<Response 
     if (!(await permission(env, workspaceId, auth.role, 'delete','attachment'))) return json({ error: 'delete access denied' }, 403);
     const row = await env.CRM_DB.prepare('SELECT object_key as objectKey FROM crm_files WHERE id=? AND workspace_id=?').bind(fileMatch[1], workspaceId).first<{objectKey:string}>();
     if (!row) return json({ error: 'file not found' }, 404);
-    await env.STORAGE.delete(row.objectKey);
+    await getStorage(env).delete(row.objectKey);
     await env.CRM_DB.prepare('DELETE FROM crm_files WHERE id=? AND workspace_id=?').bind(fileMatch[1], workspaceId).run();
     await audit(env, workspaceId, auth.actor.subject, correlationId, 'delete', 'file', fileMatch[1]);
     return new Response(null, { status: 204 });

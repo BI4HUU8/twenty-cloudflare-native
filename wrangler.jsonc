@@ -42,10 +42,7 @@
     // Edge status cache — /_status is served without waking the container.
     { "binding": "STATUS_KV", "id": "1f43281f29a84b03b7d6968e8b2cd5de" }
   ],
-  "r2_buckets": [
-    // Backup store (backups/ prefix) + Twenty attachments once S3 keys are set.
-    { "binding": "STORAGE", "bucket_name": "twenty-storage" }
-  ],
+  // Temporarily disabled because R2 is not enabled for the target account.
   "ai": { "binding": "AI" },
   "d1_databases": [
     // Platform ops: webhook events + backup ledger (NOT Twenty's CRM data).
@@ -121,9 +118,7 @@
     "ACCESS_REQUIRED": "true",
     "ACCESS_TEAM_DOMAIN": "https://rikitrader.cloudflareaccess.com",
     "ACCESS_AUD": "6ccb2a4887272c13bc25d6b8d634b47479622bf4da96cd009a2d65d87092c175",
-    "STORAGE_S3_ENDPOINT": "https://0dd0d155f8dafdca9d2bade1141986a2.r2.cloudflarestorage.com",
-    "STORAGE_S3_NAME": "twenty-storage",
-    "STORAGE_S3_REGION": "auto",
+    "R2_STORAGE_ENABLED": "false",
     "JOB_DLQ_NAME": "twenty-jobs-dlq"
   },
   "observability": {

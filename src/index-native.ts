@@ -119,7 +119,7 @@ export default {
   async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
     // Workflows own durable backup/export orchestration; cron only starts the
     // workflow and never performs blocking or filesystem work in the Worker.
-    if (event.cron === '0 * * * *' && env.BACKUP_WF) ctx.waitUntil(env.BACKUP_WF.create({}));
+    if (event.cron === '0 * * * *' && env.BACKUP_WF && env.STORAGE && env.R2_STORAGE_ENABLED !== "false") ctx.waitUntil(env.BACKUP_WF.create({}));
     if (event.cron === '*/15 * * * *') {
       ctx.waitUntil(cleanupExpiredFileUploads(env));
       ctx.waitUntil(drainMutationOutbox(env));
