@@ -4,8 +4,8 @@
   "account_id": "00000000000000000000000000000000",
   "main": "src/index-native.ts",
   "compatibility_date": "2026-06-08",
-  "workers_dev": true,
-  "preview_urls": true,
+  "workers_dev": false,
+  "preview_urls": false,
   "routes": [
     { "pattern": "crm.example.com", "custom_domain": true }
   ],
@@ -34,10 +34,6 @@
   ],
   "ratelimits": [
     { "name": "OPS_RATE_LIMITER", "namespace_id": "2001", "simple": { "limit": 60, "period": 60 } }
-  ],
-  "send_email": [
-    { "name": "OPS_ALERT_EMAIL", "destination_address": "operator@example.com", "allowed_sender_addresses": ["alerts@example.com"] },
-    { "name": "CRM_EMAIL", "allowed_sender_addresses": ["crm@example.com"] }
   ],
   "queues": {
     "producers": [
@@ -71,11 +67,7 @@
     "STORAGE_S3_ENDPOINT": "https://00000000000000000000000000000000.r2.cloudflarestorage.com",
     "STORAGE_S3_NAME": "replace-r2-bucket-name",
     "STORAGE_S3_REGION": "auto",
-    "JOB_DLQ_NAME": "replace-jobs-dlq",
-    "OPS_ALERT_FROM": "alerts@example.com",
-    "OPS_ALERT_TO": "operator@example.com",
-    "CRM_EMAIL_FROM": "crm@example.com",
-    "WEBHOOK_ALLOWED_HOSTS": "crm.example.com"
+    "JOB_DLQ_NAME": "replace-jobs-dlq"
   },
   "observability": {
     "enabled": true,

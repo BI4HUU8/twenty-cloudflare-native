@@ -11,9 +11,11 @@ persistent-disk requirements with Cloudflare services.
 
 The result is an operationally autonomous Cloudflare application: HTTP,
 frontend assets, relational state, files, queues, orchestration, scheduled
-work, realtime coordination, AI, email, logs, and recovery controls run on the
-Cloudflare platform. Optional Google, Microsoft, SSO, billing, and webhook
-integrations remain external by design and are not required for core CRM use.
+work, realtime coordination, AI, logs, and recovery controls run on the
+Cloudflare platform. Google and Microsoft integrations, external webhook and
+email delivery, and public Worker preview URLs are disabled by the network policy.
+Cloudflare Access remains the sole external HTTP dependency for JWT signing
+key refresh.
 
 This is an independent community derivative. It is not an official Twenty or
 Cloudflare product and does not imply endorsement by either company.
@@ -37,13 +39,10 @@ Cloudflare product and does not imply endorsement by either company.
   durable acceptance, failure visibility, and immutable audit records.
 - Workflow-backed imports, exports, and backups.
 - Durable Objects for state coordination, schedules, and realtime delivery.
-- Signed inbound and outbound webhooks with replay protection and an
-  owner/admin delivery ledger.
-- Google and Microsoft OAuth authorization-code + PKCE foundations, encrypted
-  credentials, serialized refresh, calendar synchronization, and mail-folder
-  synchronization.
-- Workers AI chat, Cloudflare Email Service, scheduled health/continuity
-  collection, structured logs, sampled traces, recovery drills, and release
+- Signed inbound webhooks and same-Worker webhook receipts; external webhook
+  delivery is disabled.
+- Workers AI chat, scheduled health/continuity collection, structured logs,
+  sampled traces, recovery drills, and release
   gates.
 - A read-only PostgreSQL extraction and D1/R2 reconciliation toolkit for
   optional legacy imports. The reference deployment starts natively on D1/R2,
@@ -64,9 +63,8 @@ flowchart TD
   Queue --> Worker
   Worker --> WF[Cloudflare Workflows]
   Worker --> AI[Workers AI]
-  Worker --> Email[Cloudflare Email Service]
   Cron[Cron Triggers] --> Worker
-  Providers[Optional external providers] <--> Worker
+  Worker -->|JWKS key refresh only| Access[Cloudflare Access]
 ```
 
 | Responsibility | Cloudflare component |
@@ -78,7 +76,7 @@ flowchart TD
 | Resumable imports, exports, backups | Workflows |
 | Realtime and strongly coordinated state | Durable Objects |
 | Disposable status cache | KV |
-| Inference and outbound email | Workers AI and Email Service |
+| Inference | Workers AI |
 | Scheduled reconciliation and evidence | Cron Triggers |
 
 KV is never authoritative for authentication or permissions. Tenant identity
@@ -133,7 +131,6 @@ module graph after applying compatibility patches.
 npx wrangler secret put INTERNAL_SERVICE_TOKEN
 npx wrangler secret put WEBHOOK_TOKEN
 npx wrangler secret put OUTBOUND_WEBHOOK_SECRET
-npx wrangler secret put INTEGRATION_ENCRYPTION_KEY
 
 npx wrangler d1 migrations apply CRM_DB --remote
 npx wrangler d1 migrations apply OPS_DB --remote
@@ -157,12 +154,34 @@ Core required Worker secrets:
 - `INTERNAL_SERVICE_TOKEN`
 - `WEBHOOK_TOKEN`
 - `OUTBOUND_WEBHOOK_SECRET`
-- `INTEGRATION_ENCRYPTION_KEY` — exactly 32 random bytes encoded as documented
 
-Provider integrations can require additional credentials. See
-[`docs/PROVIDER-CONFIGURATION.md`](docs/PROVIDER-CONFIGURATION.md). Disabled or
-unconfigured providers return explicit errors; they do not return mocked
-success.
+Google and Microsoft OAuth/synchronization are disabled. The application
+returns an explicit error and makes no provider requests. See
+[`docs/PROVIDER-CONFIGURATION.md`](docs/PROVIDER-CONFIGURATION.md).
+
+## Runtime network policy
+
+- The browser receives a same-origin Content Security Policy. Third-party
+  scripts, CDN workers, fonts, images, API calls, and frames are blocked.
+  Upstream editor autocomplete and remote PDF/emoji assets may therefore be
+  unavailable.
+- Worker outbound HTTP is limited to the configured Cloudflare Access issuer's
+  signing-key endpoint (`/cdn-cgi/access/certs`). Redirects and non-Cloudflare
+  Access issuers are rejected. D1, R2, Queues, Workflows, Durable Objects, and
+  Workers AI remain Cloudflare bindings; email delivery is disabled.
+- Provider OAuth/sync and arbitrary webhook delivery are disabled. Webhook
+  self-tests use an in-process receiver. Password-reset and operations email
+  are also disabled.
+- `workers.dev`, version preview URLs, Dependabot, and scheduled dependency
+  audit automation are disabled. Security checks can still run on pushes,
+  pull requests, or manually.
+- `npm ci` and Cloudflare deployment still need their respective package
+  registry/control-plane access; these are build/deploy operations, not
+  application runtime egress.
+
+Cloudflare Access must protect the configured custom hostname. Do not enable
+Workers.dev or preview URLs on the deployed Worker, or they could bypass the
+Access-protected route.
 
 Never commit `.env`, `.dev.vars`, database exports, customer data,
 attachments, private keys, OAuth secrets, or API tokens.
