@@ -1,6 +1,9 @@
 /** The compatibility patches modify these files without rebuilding their Vite
  * content hashes. Revalidate via HTTP policy, never by changing only the HTML
  * module URL: the entry is also imported by chunks that share its atom state. */
+export const SAME_ORIGIN_CONTENT_SECURITY_POLICY =
+  "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; media-src 'self'; manifest-src 'self'; prefetch-src 'none'";
+
 export function withFrontendCachePolicy(asset: Response, pathname: string): Response {
   const isHtml = asset.headers.get('content-type')?.includes('text/html');
   const isPatchedModule = pathname === '/assets/index-D6X3OEUa.js'
@@ -9,6 +12,9 @@ export function withFrontendCachePolicy(asset: Response, pathname: string): Resp
   const headers = new Headers(asset.headers);
   headers.set('cache-control', 'no-store, max-age=0');
   headers.set('pragma', 'no-cache');
+  if (isHtml) {
+    headers.set('content-security-policy', SAME_ORIGIN_CONTENT_SECURITY_POLICY);
+  }
   return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
 }
 
