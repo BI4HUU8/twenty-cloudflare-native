@@ -10,14 +10,15 @@ beforeEach(()=>{
   crm=new DatabaseSync(':memory:');ops=new DatabaseSync(':memory:');
   const migrations=readdirSync(new URL('../migrations/',import.meta.url)).filter(name=>name.endsWith('.sql')).sort();
   for(const name of migrations){const sql=readFileSync(new URL(`../migrations/${name}`,import.meta.url),'utf8');crm.exec(sql);ops.exec(sql);}
-  env={CRM_DB:adapter(crm),OPS_DB:adapter(ops),AI:{},CRM_EMAIL:{},CRM_EMAIL_FROM:'crm@example.test',ACCESS_REQUIRED:'true',ACCESS_TEAM_DOMAIN:'https://team.cloudflareaccess.com',ACCESS_AUD:'aud',WEBHOOK_TOKEN:'in',OUTBOUND_WEBHOOK_SECRET:'out',WEBHOOK_ALLOWED_HOSTS:'receiver.example.test'} as unknown as Env;
+  env={CRM_DB:adapter(crm),OPS_DB:adapter(ops),AI:{},ACCESS_REQUIRED:'true',ACCESS_TEAM_DOMAIN:'https://team.cloudflareaccess.com',ACCESS_AUD:'aud',WEBHOOK_TOKEN:'in',OUTBOUND_WEBHOOK_SECRET:'out'} as unknown as Env;
 });
 afterEach(()=>{crm.close();ops.close();});
 
 it('persists a real passing operational sample without treating optional providers as required',async()=>{
   const sample=await collectOperationalContinuity(env,Date.parse('2026-09-17T00:00:00.000Z'));
   expect(sample).toMatchObject({crmD1Ok:true,opsD1Ok:true,newQuarantinedJobs:0,staleOutboxEvents:0,passed:true});
-  expect(sample.providers.google).toMatchObject({configured:false,evidence:'not_configured'});
+  expect(sample.providers.google).toMatchObject({configured:false,evidence:'disabled_by_network_policy'});
+  expect(sample.providers.email).toMatchObject({configured:false,evidence:'disabled_by_network_policy'});
   expect(ops.prepare('SELECT passed FROM operational_continuity_samples').get()).toEqual({passed:1});
 });
 
