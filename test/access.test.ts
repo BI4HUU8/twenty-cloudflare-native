@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { generateKeyPair, SignJWT } from "jose";
+import { describe, expect, it, vi } from "vitest";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { accessIdentityForRequest, verifyAccessToken } from "../src/access";
 
 const config = {
@@ -104,5 +104,58 @@ describe("Cloudflare Access JWT validation", () => {
     await expect(
       verifyAccessToken(denied.jwt, groupConfig, denied.publicKey),
     ).resolves.toBeNull();
+  });
+
+  it("fetches JWKS only from the configured Cloudflare Access issuer without redirects", async () => {
+    const issuer = `https://team-${crypto.randomUUID()}.cloudflareaccess.com`;
+    const signed = await token({ issuer });
+    const jwk = await exportJWK(signed.publicKey);
+    const fetchMock = vi.fn().mockResolvedValue(
+      Response.json({
+        keys: [{ ...jwk, kid: "test-key", alg: "RS256", use: "sig" }],
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const identity = await accessIdentityForRequest(
+        new Request("https://crm.example.test/", {
+          headers: { "cf-access-jwt-assertion": signed.jwt },
+        }),
+        {
+          ACCESS_REQUIRED: "true",
+          ACCESS_TEAM_DOMAIN: issuer,
+          ACCESS_AUD: config.audience,
+        } as never,
+      );
+      expect(identity).toMatchObject({ subject: "access-user-id" });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][0].toString()).toBe(
+        `${issuer}/cdn-cgi/access/certs`,
+      );
+      expect(fetchMock.mock.calls[0][1].redirect).toBe("error");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("rejects non-Cloudflare issuers without making an outbound request", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const identity = await accessIdentityForRequest(
+        new Request("https://crm.example.test/", {
+          headers: { "cf-access-jwt-assertion": "not-a-token" },
+        }),
+        {
+          ACCESS_REQUIRED: "true",
+          ACCESS_TEAM_DOMAIN: "https://attacker.example",
+          ACCESS_AUD: config.audience,
+        } as never,
+      );
+      expect(identity).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

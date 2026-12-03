@@ -3,7 +3,7 @@
 	"name": "twenty-crm-redis-free-canary",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-06-08",
-	"workers_dev": true,
+	"workers_dev": false,
 	"preview_urls": false,
 	"containers": [
 		{
@@ -71,13 +71,6 @@
 			}
 		}
 	],
-	"send_email": [
-		{
-			"name": "OPS_ALERT_EMAIL",
-			"destination_address": "rikitrader@gmail.com",
-			"allowed_sender_addresses": ["twenty-alerts@sismo911.com"]
-		}
-	],
 	"queues": {
 		"producers": [
 			{
@@ -132,8 +125,6 @@
 		"ACCESS_REQUIRED": "true",
 		"ACCESS_TEAM_DOMAIN": "https://rikitrader.cloudflareaccess.com",
 		"ACCESS_AUD": "62f876361452a8953f1dcf96c286bb44338fa3cec3e5239a46276c0919ba932e",
-		"OPS_ALERT_FROM": "twenty-alerts@sismo911.com",
-		"OPS_ALERT_TO": "rikitrader@gmail.com",
 		"JOB_QUEUE_NAME": "twenty-jobs-canary-v2",
 		"JOB_DLQ_NAME": "twenty-jobs-canary-v2-dlq",
 		"CANARY_QUEUE_NAME": "twenty-redis-canary-probe"

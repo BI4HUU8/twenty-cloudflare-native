@@ -25,8 +25,6 @@ export interface Env {
   /** D1 database containing Cloudflare-native CRM records. */
   CRM_DB?: D1Database;
   OPS_RATE_LIMITER?: RateLimit;
-  OPS_ALERT_EMAIL?: SendEmail;
-  CRM_EMAIL?: SendEmail;
   EVENTS_QUEUE: Queue<WebhookMessage>;
   JOBS_QUEUE: Queue<CloudflareTwentyJob>;
   CANARY_QUEUE?: Queue<CloudflareTwentyJob>;
@@ -44,7 +42,6 @@ export interface Env {
   BACKUP_TOKEN?: string;
   WEBHOOK_TOKEN?: string;
   OUTBOUND_WEBHOOK_SECRET?: string;
-  WEBHOOK_ALLOWED_HOSTS?: string;
   INTERNAL_SERVICE_TOKEN?: string;
   // Compatibility flag consumed by the upstream adapter patch. Cloudflare is
   // the only supported value; Redis is not a deployment or rollback option.
@@ -59,9 +56,6 @@ export interface Env {
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
   ACCESS_ALLOWED_GROUPS?: string;
-  OPS_ALERT_FROM?: string;
-  OPS_ALERT_TO?: string;
-  CRM_EMAIL_FROM?: string;
   JOB_QUEUE_NAME?: string;
   JOB_DLQ_NAME?: string;
   CANARY_QUEUE_NAME?: string;
@@ -73,16 +67,11 @@ export interface Env {
   AUTO_PROVISION_ACCESS_MEMBERS?: string;
   /** Server-controlled Workers AI model. Client-supplied model identifiers are ignored. */
   AI_MODEL?: string;
-  /** 32-byte base64 key used only for provider OAuth token encryption. */
-  INTEGRATION_ENCRYPTION_KEY?: string;
   GOOGLE_OAUTH_CLIENT_ID?: string;
   GOOGLE_OAUTH_CLIENT_SECRET?: string;
   MICROSOFT_OAUTH_CLIENT_ID?: string;
   MICROSOFT_OAUTH_CLIENT_SECRET?: string;
   MICROSOFT_OAUTH_TENANT_ID?: string;
-  BILLING_PROVIDER_ENABLED?: string;
-  STRIPE_SECRET_KEY?: string;
-  STRIPE_WEBHOOK_SECRET?: string;
   // R2 via Twenty's native S3 driver. Upstream names take precedence;
   // AWS_* kept as aliases for older credential chains.
   STORAGE_S3_ENDPOINT?: string; // https://<account_id>.r2.cloudflarestorage.com

@@ -85,11 +85,11 @@ export default {
         cloudflareVersionId: env.CF_VERSION_METADATA?.id ?? null,
         providers: {
           ai: Boolean(env.AI),
-          email: Boolean(env.CRM_EMAIL && env.CRM_EMAIL_FROM),
+          email: false,
           sso: Boolean(env.ACCESS_REQUIRED === 'true' && env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD),
-          outboundWebhooks: Boolean(env.OUTBOUND_WEBHOOK_SECRET && env.WEBHOOK_ALLOWED_HOSTS),
-          calendar: Boolean(env.GOOGLE_OAUTH_CLIENT_ID && env.GOOGLE_OAUTH_CLIENT_SECRET && env.INTEGRATION_ENCRYPTION_KEY) || Boolean(env.MICROSOFT_OAUTH_CLIENT_ID && env.MICROSOFT_OAUTH_CLIENT_SECRET && env.INTEGRATION_ENCRYPTION_KEY),
-          billing: Boolean(env.BILLING_PROVIDER_ENABLED === 'true' && env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET),
+          outboundWebhooks: false,
+          calendar: false,
+          billing: false,
         },
       });
     }

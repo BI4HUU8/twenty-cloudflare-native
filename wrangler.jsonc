@@ -3,8 +3,8 @@
   "account_id": "0dd0d155f8dafdca9d2bade1141986a2",
   "main": "src/index-native.ts",
   "compatibility_date": "2026-06-08",
-  "workers_dev": true,
-  "preview_urls": true,
+  "workers_dev": false,
+  "preview_urls": false,
   "routes": [
     { "pattern": "crm.mipolitico.com", "custom_domain": true }
   ],
@@ -12,8 +12,7 @@
     "required": [
       "INTERNAL_SERVICE_TOKEN",
       "WEBHOOK_TOKEN",
-      "OUTBOUND_WEBHOOK_SECRET",
-      "INTEGRATION_ENCRYPTION_KEY"
+      "OUTBOUND_WEBHOOK_SECRET"
     ]
   },
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
@@ -59,17 +58,6 @@
       "name": "OPS_RATE_LIMITER",
       "namespace_id": "2001",
       "simple": { "limit": 60, "period": 60 }
-    }
-  ],
-  "send_email": [
-    {
-      "name": "OPS_ALERT_EMAIL",
-      "destination_address": "rikitrader@gmail.com",
-      "allowed_sender_addresses": ["twenty-alerts@sismo911.com"]
-    },
-    {
-      "name": "CRM_EMAIL",
-      "allowed_sender_addresses": ["crm@mipolitico.com"]
     }
   ],
   "queues": {
@@ -137,11 +125,7 @@
     "STORAGE_S3_ENDPOINT": "https://0dd0d155f8dafdca9d2bade1141986a2.r2.cloudflarestorage.com",
     "STORAGE_S3_NAME": "twenty-storage",
     "STORAGE_S3_REGION": "auto",
-    "JOB_DLQ_NAME": "twenty-jobs-dlq",
-    "OPS_ALERT_FROM": "twenty-alerts@sismo911.com",
-    "OPS_ALERT_TO": "rikitrader@gmail.com"
-    ,"CRM_EMAIL_FROM": "crm@mipolitico.com",
-    "WEBHOOK_ALLOWED_HOSTS": "twenty-crm.observatorio-publico.workers.dev,crm.mipolitico.com"
+    "JOB_DLQ_NAME": "twenty-jobs-dlq"
   },
   "observability": {
     "enabled": true,

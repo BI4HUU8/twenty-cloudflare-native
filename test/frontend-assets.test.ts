@@ -13,8 +13,14 @@ describe('frontend cache policy', () => {
   });
 
   it('does not cache navigation HTML', () => {
-    expect(withFrontendCachePolicy(new Response('<html></html>', { headers: { 'content-type': 'text/html' } }), '/welcome')
-      .headers.get('cache-control')).toBe('no-store, max-age=0');
+    const response = withFrontendCachePolicy(
+      new Response('<html></html>', { headers: { 'content-type': 'text/html' } }),
+      '/welcome',
+    );
+    expect(response.headers.get('cache-control')).toBe('no-store, max-age=0');
+    expect(response.headers.get('content-security-policy')).toContain("connect-src 'self'");
+    expect(response.headers.get('content-security-policy')).toContain("worker-src 'self' blob:");
+    expect(response.headers.get('content-security-policy')).toContain("default-src 'self'");
   });
 
   it('preserves caching for unchanged hashed assets', () => {

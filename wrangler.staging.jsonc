@@ -3,7 +3,7 @@
   "name": "twenty-crm-enterprise-staging",
   "main": "src/index.ts",
   "compatibility_date": "2026-06-08",
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
   "containers": [
     {
@@ -85,13 +85,6 @@
       "simple": { "limit": 60, "period": 60 }
     }
   ],
-  "send_email": [
-    {
-      "name": "OPS_ALERT_EMAIL",
-      "destination_address": "rikitrader@gmail.com",
-      "allowed_sender_addresses": ["twenty-alerts@sismo911.com"]
-    }
-  ],
   "queues": {
     "producers": [
       {
@@ -162,8 +155,6 @@
     "ACCESS_REQUIRED": "true",
     "ACCESS_TEAM_DOMAIN": "https://rikitrader.cloudflareaccess.com",
     "ACCESS_AUD": "2101f1f5dee401ced71f977bded46695ce4b05325e25a223c19c9cc4786f68ad",
-    "OPS_ALERT_FROM": "twenty-alerts@sismo911.com",
-    "OPS_ALERT_TO": "rikitrader@gmail.com",
     "STORAGE_S3_NAME": "twenty-storage-enterprise-staging",
     "STORAGE_S3_REGION": "auto",
     "JOB_QUEUE_NAME": "twenty-jobs-enterprise-staging",

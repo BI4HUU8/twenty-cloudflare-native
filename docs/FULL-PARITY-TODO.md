@@ -86,9 +86,9 @@ cache services, traditional application hosts, and persistent local disk are pro
 
 ## 7. Email and calendar
 
-- [x] Route Twenty `SendEmail` through Cloudflare Email Service for the verified `mipolitico.com` domain, with Queue retries, delivery state, sender enforcement, recipient validation, and rate limiting.
+- [x] Disable `SendEmail`, password-reset email, and operational email alerts under the no-egress policy; queued email jobs are marked dead without delivery.
 - [ ] Separate saved provider configuration from verified connected state.
-- [x] Implement real Google/Microsoft OAuth authorization-code + PKCE, provider-profile validation, replay-resistant state, AES-GCM credential storage, and serialized refresh.
+- [ ] Google/Microsoft OAuth, token refresh, and synchronization are intentionally disabled by the zero-egress runtime policy.
 - [ ] Implement message folders, inbound/outbound sync, calendar sync, cursors, retries, disconnect, and reconciliation.
   - [x] Persist Google Gmail labels and Microsoft mail folders; synchronize Google/Microsoft calendar events through retryable Queue jobs.
   - [ ] Add provider delta cursors, message-body synchronization, reconciliation, and production reconnect evidence after real provider registrations exist.
@@ -98,7 +98,7 @@ cache services, traditional application hosts, and persistent local disk are pro
 
 - [ ] Add tenant/user-scoped notification persistence and preferences.
 - [ ] Implement list, unread counts, mark-read, archive, and idempotent delivery jobs.
-- [ ] Connect in-app, email, and operational channels without making a third party mandatory.
+- [ ] Keep notification delivery in-app; outbound email and operational alerts remain disabled by policy.
 - [ ] Verify accessibility and partial-delivery recovery.
   - [x] Implement persisted user-scoped notification list/unread/read/archive/create contracts with idempotent in-app delivery (no shipped generated notification operations were present in the 333-operation inventory).
 
@@ -142,13 +142,13 @@ cache services, traditional application hosts, and persistent local disk are pro
 ## 13. SSO and external integrations
 
 - [ ] Implement OIDC authorization-code + PKCE and SAML validation with exact redirect/entity configuration.
-- [x] Encrypt Google/Microsoft credentials, serialize refresh, validate the current actor/workspace on callback, and remotely revoke Google on disconnect.
+- [ ] Google/Microsoft credentials, OAuth, synchronization, and remote revocation are intentionally disabled by the zero-egress runtime policy.
 - [ ] Implement workspace-level SAML and provider production-registration evidence; Microsoft has no equivalent token-revocation endpoint and is explicitly local-disconnect only.
 - [ ] Verify outbound webhooks with SSRF controls, signatures, retries, DLQ, and replay.
   - [x] Implement Twenty-compatible inbound HMAC-SHA256 validation over the exact timestamp/raw-body bytes, a five-minute replay window, deterministic event IDs, payload limits, and durable Queue acceptance.
   - [x] Configure the production `WEBHOOK_TOKEN` secret and verify the public `/webhooks/twenty` receiver with a correctly signed request persisted through Queue to OPS D1.
-  - [x] Implement explicit-host allowlisting, private-address rejection, HMAC-signed delivery, timeouts, idempotent receipts, bounded Queue retries, and terminal 4xx handling.
-  - [x] Configure `OUTBOUND_WEBHOOK_SECRET` plus the exact `WEBHOOK_ALLOWED_HOSTS`, register the production receiver, and verify a signed Queue round trip with a persisted 202 receipt.
+  - [ ] External webhook delivery is intentionally disabled by the zero-egress runtime policy; same-Worker signed receipts remain supported.
+  - [x] Verify the in-process signed receiver and persisted 202 receipt without network fetches.
   - [x] Add a tenant-scoped owner/admin delivery ledger with explicit-confirmation replay for terminal/failed webhook deliveries, retained-payload checks, audit evidence, and production Queue/receiver verification.
 - [ ] Add provider health, reconnect, and schema-drift handling.
 

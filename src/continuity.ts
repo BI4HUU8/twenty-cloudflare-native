@@ -40,16 +40,16 @@ export async function collectOperationalContinuity(env: Env, now = Date.now()): 
   } catch { errors.push('ops_d1_probe_failed'); }
   const providers: Record<string, ProviderState> = {
     ai: { configured: Boolean(env.AI), evidence: env.AI ? 'workers_ai_binding' : 'missing_binding' },
-    email: { configured: Boolean(env.CRM_EMAIL && env.CRM_EMAIL_FROM), evidence: env.CRM_EMAIL && env.CRM_EMAIL_FROM ? 'email_service_binding' : 'missing_binding_or_sender' },
+    email: { configured: false, evidence: 'disabled_by_network_policy' },
     access: { configured: Boolean(env.ACCESS_REQUIRED === 'true' && env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD), evidence: env.ACCESS_REQUIRED === 'true' && env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD ? 'access_issuer_and_audience' : 'missing_access_configuration' },
-    webhooks: { configured: Boolean(env.WEBHOOK_TOKEN && env.OUTBOUND_WEBHOOK_SECRET && env.WEBHOOK_ALLOWED_HOSTS), evidence: env.WEBHOOK_TOKEN && env.OUTBOUND_WEBHOOK_SECRET && env.WEBHOOK_ALLOWED_HOSTS ? 'inbound_outbound_secrets_and_allowlist' : 'missing_webhook_configuration' },
-    google: { configured: Boolean(env.GOOGLE_OAUTH_CLIENT_ID && env.GOOGLE_OAUTH_CLIENT_SECRET && env.INTEGRATION_ENCRYPTION_KEY), evidence: env.GOOGLE_OAUTH_CLIENT_ID && env.GOOGLE_OAUTH_CLIENT_SECRET && env.INTEGRATION_ENCRYPTION_KEY ? 'oauth_credentials_and_encryption_key' : 'not_configured' },
-    microsoft: { configured: Boolean(env.MICROSOFT_OAUTH_CLIENT_ID && env.MICROSOFT_OAUTH_CLIENT_SECRET && env.INTEGRATION_ENCRYPTION_KEY), evidence: env.MICROSOFT_OAUTH_CLIENT_ID && env.MICROSOFT_OAUTH_CLIENT_SECRET && env.INTEGRATION_ENCRYPTION_KEY ? 'oauth_credentials_and_encryption_key' : 'not_configured' },
-    billing: { configured: Boolean(env.BILLING_PROVIDER_ENABLED === 'true' && env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET), evidence: env.BILLING_PROVIDER_ENABLED === 'true' && env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET ? 'stripe_credentials' : 'disabled' },
+    webhooks: { configured: Boolean(env.WEBHOOK_TOKEN && env.OUTBOUND_WEBHOOK_SECRET), evidence: env.WEBHOOK_TOKEN && env.OUTBOUND_WEBHOOK_SECRET ? 'inbound_and_internal_receiver' : 'missing_webhook_configuration' },
+    google: { configured: false, evidence: 'disabled_by_network_policy' },
+    microsoft: { configured: false, evidence: 'disabled_by_network_policy' },
+    billing: { configured: false, evidence: 'disabled_by_network_policy' },
   };
-  const requiredProvidersReady = ['ai', 'email', 'access', 'webhooks'].every(name => providers[name].configured);
+  const requiredProvidersReady = ['ai', 'access', 'webhooks'].every(name => providers[name].configured);
   const passed = crmD1Ok && opsD1Ok && newQuarantinedJobs === 0 && staleOutboxEvents === 0 && requiredProvidersReady;
-  const sample: Sample = { id: crypto.randomUUID(), sampledAt, workerVersion: env.CF_VERSION_METADATA?.id ?? null, crmD1Ok, opsD1Ok, newQuarantinedJobs, staleOutboxEvents, providers, passed, detail: { errors, requiredProviders: ['ai','email','access','webhooks'] } };
+  const sample: Sample = { id: crypto.randomUUID(), sampledAt, workerVersion: env.CF_VERSION_METADATA?.id ?? null, crmD1Ok, opsD1Ok, newQuarantinedJobs, staleOutboxEvents, providers, passed, detail: { errors, requiredProviders: ['ai','access','webhooks'] } };
   await env.OPS_DB.prepare('INSERT OR IGNORE INTO operational_continuity_samples (id,sampled_at,worker_version,crm_d1_ok,ops_d1_ok,new_quarantined_jobs,stale_outbox_events,providers_json,passed,detail_json) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .bind(sample.id,sampledAt,sample.workerVersion,Number(crmD1Ok),Number(opsD1Ok),newQuarantinedJobs,staleOutboxEvents,JSON.stringify(providers),Number(passed),JSON.stringify(sample.detail)).run();
   return sample;

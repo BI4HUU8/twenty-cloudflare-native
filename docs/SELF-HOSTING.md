@@ -4,6 +4,14 @@ This project is a Cloudflare-native application. A normal production runtime
 does not require PostgreSQL, Redis, Hyperdrive, Containers, an always-running
 Node.js server, or persistent local disk.
 
+The default network policy blocks third-party browser requests, external
+provider/webhook delivery, and outbound email. Cloudflare Access JWT
+verification may fetch the configured Access issuer's public signing keys;
+all other application data and compute integrations use Cloudflare bindings.
+Keep `workers_dev` and
+`preview_urls` disabled and put the custom hostname behind a Cloudflare Access
+application.
+
 ## 1. Fork and configure
 
 Fork the repository, clone your fork, install Node.js 22+, and run `npm ci`.
@@ -27,7 +35,7 @@ Create unique resources for each environment:
 | `STORAGE` | R2 | attachments, imports, exports and backups |
 | `STATUS_KV` | KV | disposable status cache |
 | `EVENTS_QUEUE` | Queue | asynchronous event ingestion |
-| `JOBS_QUEUE` | Queue | background jobs and provider synchronization |
+| `JOBS_QUEUE` | Queue | background jobs |
 | `JOBS_DLQ` | Queue | terminal job failures and replay |
 | `STATE_DO` | Durable Object | strongly coordinated state |
 | `SCHEDULER_DO` | Durable Object | schedules and serialized execution |
@@ -36,8 +44,6 @@ Create unique resources for each environment:
 | `CRM_EXPORT_WF` | Workflow | streaming exports |
 | `CRM_IMPORT_WF` | Workflow | resumable imports |
 | `AI` | Workers AI | optional CRM AI chat |
-| `CRM_EMAIL` | Email Service | optional application email |
-| `OPS_ALERT_EMAIL` | Email Service | optional operator alerts |
 
 Wrangler can create and list account resources. Record the returned IDs only
 in your environment configuration; they are identifiers, not credentials.
@@ -55,8 +61,9 @@ npx wrangler queues create YOUR_JOBS_DLQ
 ```
 
 Workflow and Durable Object bindings are provisioned from the validated
-Wrangler configuration during deployment. Configure Email Service, Access,
-the custom hostname, WAF, and Logpush in the destination account as applicable.
+Wrangler configuration during deployment. Configure Access, the custom hostname, WAF,
+and Logpush in the destination account as applicable. Outbound email is
+disabled by the network policy.
 
 If you do not use an optional binding, remove it from the config and keep the
 corresponding product feature disabled. Do not replace missing providers with
@@ -85,13 +92,11 @@ secrets.
 npx wrangler secret put INTERNAL_SERVICE_TOKEN
 npx wrangler secret put WEBHOOK_TOKEN
 npx wrangler secret put OUTBOUND_WEBHOOK_SECRET
-npx wrangler secret put INTEGRATION_ENCRYPTION_KEY
 ```
 
-`INTEGRATION_ENCRYPTION_KEY` must satisfy the exact format documented in
-`docs/PROVIDER-CONFIGURATION.md`. Provider-specific Google and Microsoft
-credentials are optional. Keep all values out of Git, logs, issue reports, and
-browser bundles.
+Google and Microsoft provider integrations are disabled by the runtime
+network policy. Keep all values out of Git, logs, issue reports, and browser
+bundles.
 
 ## 5. Initialize databases
 

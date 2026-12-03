@@ -1,4 +1,5 @@
 import {
+  customFetch,
   createRemoteJWKSet,
   jwtVerify,
   type JWTVerifyGetKey,
@@ -29,7 +30,17 @@ function accessConfig(env: Env): AccessConfig | null {
   if (!env.ACCESS_AUD || !env.ACCESS_TEAM_DOMAIN) return null;
   try {
     const url = new URL(env.ACCESS_TEAM_DOMAIN);
-    if (url.protocol !== "https:" || url.pathname !== "/") return null;
+    if (
+      url.protocol !== "https:" ||
+      url.pathname !== "/" ||
+      url.username ||
+      url.password ||
+      url.port ||
+      url.search ||
+      url.hash ||
+      !url.hostname.endsWith(".cloudflareaccess.com")
+    )
+      return null;
     const allowedGroups = new Set(
       (env.ACCESS_ALLOWED_GROUPS ?? "")
         .split(",")
@@ -49,9 +60,24 @@ function accessConfig(env: Env): AccessConfig | null {
 function keysFor(issuer: string): JWTVerifyGetKey {
   let keys = remoteKeySets.get(issuer);
   if (!keys) {
-    keys = createRemoteJWKSet(
-      new URL("/cdn-cgi/access/certs", `${issuer}/`),
-    );
+    const url = new URL("/cdn-cgi/access/certs", `${issuer}/`);
+    keys = createRemoteJWKSet(url, {
+      [customFetch]: (resource, init) => {
+        const requestUrl = new URL(resource);
+        if (
+          requestUrl.origin !== issuer ||
+          requestUrl.pathname !== "/cdn-cgi/access/certs" ||
+          requestUrl.search ||
+          requestUrl.hash
+        )
+          throw new Error("Cloudflare Access JWKS URL rejected");
+        return fetch(requestUrl, {
+          ...init,
+          redirect: "error",
+          signal: init.signal,
+        });
+      },
+    });
     remoteKeySets.set(issuer, keys);
   }
   return keys;
