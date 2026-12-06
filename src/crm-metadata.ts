@@ -63,7 +63,7 @@ export const crmDefinitions: Definition[] = [
   // even when the command is ordinary CRM CRUD. This internal read-only view
   // describes the current native_workflows definition, not version history or
   // a claim that the upstream workflow editor/execution engine is implemented.
-  { name: 'workflowVersion', plural: 'workflowVersions', label: 'Workflow version', labels: 'Workflow versions', icon: 'IconVersions', system: true, fields: [
+  { name: 'workflowVersion', plural: 'workflowVersions', label: 'Workflow version', labels: 'Workflow versions', icon: 'IconVersions', fields: [
     text('name', 'Name'), { name: 'workflowId', label: 'Workflow ID', type: 'UUID' },
     { name: 'status', label: 'Status', type: 'SELECT', options: ['DRAFT', 'ACTIVE', 'DEACTIVATED', 'ARCHIVED'] },
     { name: 'trigger', label: 'Trigger', type: 'RAW_JSON' }, { name: 'steps', label: 'Steps', type: 'RAW_JSON' },
