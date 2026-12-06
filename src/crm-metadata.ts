@@ -72,7 +72,7 @@ export const crmDefinitions: Definition[] = [
   // The New-record engine component always constructs useCreateCoreWorkflow,
   // including on People/Companies. Metadata is required to construct that hook;
   // SYSTEM writability keeps its unsupported workflow-create branch unavailable.
-  { name: 'workflow', plural: 'workflows', label: 'Workflow', labels: 'Workflows', icon: 'IconSettingsAutomation', system: true, fields: [
+  { name: 'workflow', plural: 'workflows', label: 'Workflow', labels: 'Workflows', icon: 'IconSettingsAutomation', fields: [
     text('name', 'Name'), text('description', 'Description'),
     { name: 'statuses', label: 'Statuses', type: 'MULTI_SELECT', options: ['DRAFT', 'ACTIVE', 'DEACTIVATED'] },
     { name: 'lastPublishedVersionId', label: 'Published version ID', type: 'UUID' },
